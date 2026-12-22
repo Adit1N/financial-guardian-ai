@@ -2,8 +2,11 @@ html,
 body,
 #root {
   margin: 0;
-  min-width: 390px;
-  min-height: 520px;
+
+  min-width: 430px;
+  min-height: 640px;
+
+  background: #020806;
 }
 
 body {

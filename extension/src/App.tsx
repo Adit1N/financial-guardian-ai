@@ -1,6 +1,7 @@
 /// <reference types="chrome" />
 
 import { useState } from "react";
+import type { CSSProperties } from "react";
 import "./App.css";
 
 interface ScanResult {
@@ -25,67 +26,53 @@ function App() {
   const [error, setError] = useState("");
   const [source, setSource] = useState("");
 
-  async function analyzeText(
-    text: string,
-    scanSource: string
-  ) {
+  async function analyzeText(text: string, scanSource: string) {
     if (!text.trim()) {
-      setError("No text available to scan.");
+      setError("No content available to scan.");
       return;
     }
 
     setLoading(true);
-    setError("");
     setResult(null);
+    setError("");
 
     try {
       const response = await fetch(
         "http://127.0.0.1:8000/shield/scan",
         {
           method: "POST",
-
           headers: {
-            "Content-Type": "application/json"
+            "Content-Type": "application/json",
           },
-
           body: JSON.stringify({
-            text: text,
-            source: scanSource
-          })
+            text,
+            source: scanSource,
+          }),
         }
       );
 
       if (!response.ok) {
-        throw new Error(
-          "Guardian API request failed."
-        );
+        throw new Error("Guardian API request failed.");
       }
 
-      const data: ScanResult =
-        await response.json();
-
+      const data: ScanResult = await response.json();
       setResult(data);
-
-    } catch (error) {
-      console.error(error);
+    } catch (err) {
+      console.error(err);
 
       setError(
-        "Guardian API is unavailable. Make sure FastAPI is running."
+        "Guardian API is offline. Start FastAPI and try again."
       );
-
     } finally {
       setLoading(false);
     }
   }
 
-
   async function scanMessage() {
     const text = message.trim();
 
     if (!text) {
-      setError(
-        "Please paste a message before scanning."
-      );
+      setError("Paste a message before scanning.");
       return;
     }
 
@@ -97,7 +84,6 @@ function App() {
     );
   }
 
-
   async function scanCurrentPage() {
     setError("");
     setResult(null);
@@ -105,11 +91,10 @@ function App() {
     setPageLoading(true);
 
     try {
-      const tabs =
-        await chrome.tabs.query({
-          active: true,
-          currentWindow: true
-        });
+      const tabs = await chrome.tabs.query({
+        active: true,
+        currentWindow: true,
+      });
 
       const activeTab = tabs[0];
 
@@ -119,8 +104,7 @@ function App() {
         );
       }
 
-      const url =
-        activeTab.url || "";
+      const url = activeTab.url || "";
 
       if (
         url.startsWith("chrome://") ||
@@ -128,30 +112,25 @@ function App() {
         url.startsWith("chrome-extension://")
       ) {
         throw new Error(
-          "Chrome does not allow Guardian to scan this page."
+          "Guardian cannot scan browser system pages."
         );
       }
-
 
       const results =
         await chrome.scripting.executeScript({
           target: {
-            tabId: activeTab.id
+            tabId: activeTab.id,
           },
 
           func: (): ExtractedContent => {
-
             const hostname =
               window.location.hostname;
 
-
-            // Gmail-specific extraction
             if (
               hostname.includes(
                 "mail.google.com"
               )
             ) {
-
               const subjectElement =
                 document.querySelector(
                   "h2.hP"
@@ -167,12 +146,10 @@ function App() {
                   ".a3s.aiL"
                 );
 
-
               const subject =
                 subjectElement
                   ?.textContent
                   ?.trim() || "";
-
 
               const senderName =
                 senderElement
@@ -182,20 +159,14 @@ function App() {
                   ?.trim() ||
                 "";
 
-
               const senderEmail =
                 senderElement
                   ?.getAttribute("email") ||
                 "";
 
-
               let body = "";
 
-
-              if (
-                emailBodies.length > 0
-              ) {
-
+              if (emailBodies.length > 0) {
                 const latestBody =
                   emailBodies[
                     emailBodies.length - 1
@@ -207,9 +178,7 @@ function App() {
                     ?.trim() || "";
               }
 
-
               const parts: string[] = [];
-
 
               if (
                 senderName ||
@@ -220,13 +189,11 @@ function App() {
                 );
               }
 
-
               if (subject) {
                 parts.push(
                   `Subject: ${subject}`
                 );
               }
-
 
               if (body) {
                 parts.push(
@@ -234,244 +201,314 @@ function App() {
                 );
               }
 
-
               const emailText =
                 parts.join("\n\n");
 
-
-              if (
-                emailText.trim()
-              ) {
+              if (emailText.trim()) {
                 return {
                   text: emailText,
-                  source: "gmail"
+                  source: "gmail",
                 };
               }
             }
 
-
-            // Generic webpage fallback
             return {
               text:
-                document.body
-                  ?.innerText || "",
-
-              source: "webpage"
+                document.body?.innerText ||
+                "",
+              source: "webpage",
             };
-          }
+          },
         });
 
-
       const extracted =
-        results[0]
-          ?.result as
+        results[0]?.result as
           | ExtractedContent
           | undefined;
 
-
-      if (
-        !extracted
-          ?.text
-          ?.trim()
-      ) {
+      if (!extracted?.text?.trim()) {
         throw new Error(
           "No readable content was found on this page."
         );
       }
 
-
-      // Prevent extremely large pages
       const limitedText =
         extracted.text.slice(
           0,
           15000
         );
 
+      const scanSource =
+        extracted.source === "gmail"
+          ? "Gmail email"
+          : "Current webpage";
 
-      setMessage(
-        limitedText
-      );
-
-
-      let scanSource =
-        "Current webpage";
-
-
-      if (
-        extracted.source ===
-        "gmail"
-      ) {
-        scanSource =
-          "Gmail email";
-      }
-
-
-      setSource(
-        scanSource
-      );
-
+      setMessage(limitedText);
+      setSource(scanSource);
 
       await analyzeText(
         limitedText,
         scanSource
       );
+    } catch (err) {
+      console.error(err);
 
-    } catch (error) {
-      console.error(error);
-
-      if (
-        error instanceof Error
-      ) {
-        setError(
-          error.message
-        );
+      if (err instanceof Error) {
+        setError(err.message);
       } else {
         setError(
-          "Guardian could not scan the current page."
+          "Guardian could not scan this page."
         );
       }
-
     } finally {
       setPageLoading(false);
     }
   }
 
+  function riskClass() {
+    return (
+      result?.label.toLowerCase() ||
+      ""
+    );
+  }
 
-  function getRiskIcon() {
-    if (!result) {
-      return "";
+  function riskSymbol() {
+    if (result?.label === "SAFE") {
+      return "✓";
     }
 
     if (
-      result.label === "SAFE"
-    ) {
-      return "🟢";
-    }
-
-    if (
-      result.label ===
+      result?.label ===
       "SUSPICIOUS"
     ) {
-      return "🟡";
+      return "!";
     }
 
-    return "🔴";
+    return "×";
   }
 
-
-  function getResultClass() {
-    if (!result) {
-      return "";
+  function resultHeading() {
+    if (result?.label === "SAFE") {
+      return "Transaction looks clear";
     }
 
-    return result.label
-      .toLowerCase();
+    if (
+      result?.label ===
+      "SUSPICIOUS"
+    ) {
+      return "Review before you act";
+    }
+
+    return "Potential financial threat";
   }
 
+  const scoreStyle = result
+    ? ({
+        "--score": `${
+          Math.round(
+            result.confidence * 100
+          ) * 3.6
+        }deg`,
+      } as CSSProperties)
+    : undefined;
 
   return (
     <main className="guardian">
 
-      <header className="header">
+      <div className="money-glow glow-one" />
+      <div className="money-glow glow-two" />
 
-        <div className="logo">
-          🛡️
+
+      <header className="topbar">
+
+        <div className="logo-cube">
+          <div className="logo-face">
+            G
+          </div>
         </div>
 
-        <div>
+        <div className="brand">
           <h1>
             Financial Guardian
           </h1>
 
           <p>
-            AI-powered financial protection
+            Protect • Verify • Grow
           </p>
+        </div>
+
+        <div className="live">
+          <i />
+          LIVE
         </div>
 
       </header>
 
 
-      <section className="shield-badge">
-        SHIELD MODE
-      </section>
+      <section className="hero">
 
-
-      <section className="scanner">
-
-        <h2>
-          Check financial content
-        </h2>
-
-        <p className="description">
-          Scan an opened Gmail message,
-          webpage, or paste suspicious text.
-        </p>
-
-
-        <button
-          className="page-button"
-          onClick={
-            scanCurrentPage
-          }
-          disabled={
-            loading ||
-            pageLoading
-          }
+        <div
+          className={`guardian-core ${
+            result ? riskClass() : ""
+          }`}
         >
-          {pageLoading
-            ? "📄 Reading Content..."
-            : "🔍 Scan Current Page / Email"}
-        </button>
+
+          <div className="orbit orbit-one" />
+          <div className="orbit orbit-two" />
 
 
-        <div className="divider">
+          <div className="floating-coin floating-coin-left">
+            $
+          </div>
 
-          <span></span>
 
-          <p>OR</p>
+          <div className="shield-3d">
 
-          <span></span>
+            <div className="shield-inner">
+
+              <div className="money-coin">
+
+                <div className="coin-face coin-face-front">
+                  $
+                </div>
+
+                <div className="coin-thickness coin-thickness-one" />
+                <div className="coin-thickness coin-thickness-two" />
+                <div className="coin-thickness coin-thickness-three" />
+
+                <div className="coin-face coin-face-back">
+                  $
+                </div>
+
+              </div>
+
+              <small>
+                AI GUARDIAN
+              </small>
+
+            </div>
+
+          </div>
+
+
+          <div className="floating-coin floating-coin-right">
+            $
+          </div>
 
         </div>
 
 
-        <textarea
-          value={message}
-          onChange={
-            (event) =>
-              setMessage(
-                event.target.value
-              )
-          }
-          placeholder="Paste suspicious email, SMS, invoice or payment request..."
-        />
+        <span className="hero-label">
+          FINANCIAL DEFENSE SYSTEM
+        </span>
 
+        <h2>
+          Your money deserves{" "}
+          <em>intelligence.</em>
+        </h2>
+
+        <p>
+          Scan financial communications
+          before money leaves your hands.
+        </p>
+
+      </section>
+
+
+      <section className="glass-card">
 
         <button
-          className="scan-button"
-          onClick={
-            scanMessage
-          }
+          className="scan-email"
+          onClick={scanCurrentPage}
           disabled={
             loading ||
             pageLoading
           }
         >
+
+          <div className="scan-icon">
+            {pageLoading
+              ? "◌"
+              : "✉"}
+          </div>
+
+          <div>
+            <strong>
+              {pageLoading
+                ? "Reading financial content..."
+                : "Scan Current Email / Page"}
+            </strong>
+
+            <span>
+              Analyze the active page instantly
+            </span>
+          </div>
+
+          <b>→</b>
+
+        </button>
+
+
+        <div className="or">
+          <span />
+          <small>OR</small>
+          <span />
+        </div>
+
+
+        <label>
+          PASTE FINANCIAL MESSAGE
+        </label>
+
+
+        <div className="message-box">
+
+          <textarea
+            value={message}
+            onChange={(event) =>
+              setMessage(
+                event.target.value
+              )
+            }
+            placeholder="Invoice, payment request, SMS or suspicious message..."
+          />
+
+          <small>
+            {message.length} characters
+          </small>
+
+        </div>
+
+
+        <button
+          className="analyze"
+          onClick={scanMessage}
+          disabled={
+            loading ||
+            pageLoading
+          }
+        >
+
+          <span>◆</span>
+
           {loading
-            ? "Guardian is analyzing..."
-            : "🛡️ Scan Message"}
+            ? "Analyzing financial risk..."
+            : "Analyze with Guardian"}
+
         </button>
 
 
         {source && (
-          <p className="scan-source">
-            Source: {source}
-          </p>
+          <div className="source">
+            <span>✓</span>
+            {source}
+          </div>
         )}
 
 
         {error && (
           <div className="error">
+            <strong>!</strong>
             {error}
           </div>
         )}
@@ -479,106 +516,148 @@ function App() {
       </section>
 
 
-      {loading && (
-        <section className="loading-card">
+      {(loading || pageLoading) && (
+        <section className="analyzing">
 
-          <div className="spinner">
+          <div className="radar">
+
+            <div className="radar-circle circle-one" />
+            <div className="radar-circle circle-two" />
+
+            <div className="radar-core">
+              $
+            </div>
+
+            <div className="radar-line" />
+
           </div>
 
+
           <strong>
-            Guardian is analyzing...
+            Guardian is investigating
           </strong>
 
-          <span>
-            Checking financial scam indicators
-          </span>
+          <p>
+            Checking urgency, payment
+            language, credentials and
+            financial intent.
+          </p>
+
+
+          <div className="loading-track">
+            <div />
+          </div>
 
         </section>
       )}
 
 
-      {result && (
+      {result && !loading && (
         <section
-          className={
-            `result-card ${getResultClass()}`
-          }
+          className={`result ${riskClass()}`}
         >
 
-          <div className="result-heading">
+          <div className="result-header">
 
-            <span className="risk-icon">
-              {getRiskIcon()}
-            </span>
+            <div className="risk-badge">
+              {riskSymbol()}
+            </div>
 
-            <div>
-              <h2>
-                {result.label}
-              </h2>
+
+            <div className="risk-copy">
 
               <span>
-                {result.risk_level} RISK
+                {result.risk_level}
+                {" "}
+                FINANCIAL RISK
               </span>
+
+              <h3>
+                {resultHeading()}
+              </h3>
+
+              <p>
+                {result.category}
+              </p>
+
             </div>
 
 
-            <div className="score">
-              {Math.round(
-                result.confidence *
-                100
-              )}%
+            <div
+              className="score-ring"
+              style={scoreStyle}
+            >
+
+              <div>
+
+                <strong>
+                  {Math.round(
+                    result.confidence *
+                      100
+                  )}
+                  %
+                </strong>
+
+                <small>
+                  CONFIDENCE
+                </small>
+
+              </div>
+
             </div>
 
           </div>
 
 
-          <div className="category">
-
-            <span>
-              Category
-            </span>
-
-            <strong>
-              {result.category}
-            </strong>
-
-          </div>
+          <div className="result-line" />
 
 
-          <div className="details">
+          <span className="section-title">
+            GUARDIAN SIGNALS
+          </span>
 
-            <h3>
-              Why Guardian flagged this
-            </h3>
 
-            <ul>
+          <div className="signals">
 
-              {result.explanation.map(
-                (
-                  item,
-                  index
-                ) => (
+            {result.explanation.map(
+              (item, index) => (
 
-                  <li key={index}>
+                <div
+                  className="signal"
+                  key={index}
+                >
+
+                  <span>✓</span>
+
+                  <p>
                     {item}
-                  </li>
+                  </p>
 
-                )
-              )}
+                </div>
 
-            </ul>
+              )
+            )}
 
           </div>
 
 
           <div className="recommendation">
 
-            <h3>
-              Recommended Action
-            </h3>
+            <div>
+              !
+            </div>
 
-            <p>
-              {result.recommendation}
-            </p>
+            <section>
+
+              <span>
+                RECOMMENDED ACTION
+              </span>
+
+              <p>
+                {result.recommendation}
+              </p>
+
+            </section>
 
           </div>
 
@@ -587,7 +666,16 @@ function App() {
 
 
       <footer>
-        Financial Guardian AI • Shield
+
+        <span>
+          <i />
+          Guardian API connected
+        </span>
+
+        <span>
+          SECURE FINANCE AI
+        </span>
+
       </footer>
 
     </main>
