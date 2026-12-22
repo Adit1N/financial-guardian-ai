@@ -1,163 +1,104 @@
-from fastapi import APIRouter
+from fastapi import APIRouter, HTTPException
 from pydantic import BaseModel
-from typing import List
+
+from api.services.finance_service import (
+    get_summary as finance_get_summary,
+    get_transactions as finance_get_transactions,
+    get_forecast as finance_get_forecast,
+    get_deductions as finance_get_deductions,
+    get_expense_breakdown as finance_get_expense_breakdown,
+    calculate_tax as finance_calculate_tax,
+)
 
 
 router = APIRouter()
 
 
-class Transaction(BaseModel):
-    merchant: str
-    amount: float
-    category: str = "Uncategorized"
-
-
 class TaxRequest(BaseModel):
-    income: float
-    deductible_expenses: float
+    annual_income: float
+
+
+@router.get("/status")
+async def optimize_status():
+    return {
+        "module": "optimize",
+        "status": "ready",
+        "engine": "person-c-financial-engine",
+        "currency": "INR",
+    }
 
 
 @router.get("/summary")
 def get_summary():
-    return {
-        "monthly_income": 12450,
-        "monthly_expenses": 5680,
-        "estimated_quarterly_tax": 4200,
-        "deductions_found": 1840,
-        "potential_tax_savings": 600
-    }
+    try:
+        return finance_get_summary()
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/transactions")
 def get_transactions():
-    return [
-        {
-            "id": 1,
-            "merchant": "Adobe",
-            "amount": 54.99,
-            "category": "Software",
-            "deductible": True
-        },
-        {
-            "id": 2,
-            "merchant": "Uber",
-            "amount": 32.50,
-            "category": "Business Travel",
-            "deductible": True
-        },
-        {
-            "id": 3,
-            "merchant": "Starbucks",
-            "amount": 12.40,
-            "category": "Food",
-            "deductible": False
-        },
-        {
-            "id": 4,
-            "merchant": "AWS",
-            "amount": 84.20,
-            "category": "Cloud Services",
-            "deductible": True
-        },
-        {
-            "id": 5,
-            "merchant": "Canva",
-            "amount": 14.99,
-            "category": "Software",
-            "deductible": True
-        }
-    ]
+    try:
+        return finance_get_transactions()
 
-
-@router.post("/categorize")
-def categorize_transaction(transaction: Transaction):
-
-    merchant = transaction.merchant.lower()
-
-    category = "Other"
-    deductible = False
-
-    if any(
-        name in merchant
-        for name in ["adobe", "canva", "microsoft"]
-    ):
-        category = "Software"
-        deductible = True
-
-    elif any(
-        name in merchant
-        for name in ["uber", "ola", "lyft"]
-    ):
-        category = "Business Travel"
-        deductible = True
-
-    elif any(
-        name in merchant
-        for name in ["aws", "azure", "digitalocean"]
-    ):
-        category = "Cloud Services"
-        deductible = True
-
-    elif any(
-        name in merchant
-        for name in ["starbucks", "restaurant", "cafe"]
-    ):
-        category = "Food"
-        deductible = False
-
-    return {
-        "merchant": transaction.merchant,
-        "amount": transaction.amount,
-        "category": category,
-        "deductible": deductible
-    }
-
-
-@router.post("/categorize-batch")
-def categorize_batch(transactions: List[Transaction]):
-
-    results = []
-
-    for transaction in transactions:
-        result = categorize_transaction(transaction)
-        results.append(result)
-
-    return {
-        "transactions": results
-    }
-
-
-@router.post("/tax-estimate")
-def calculate_tax(request: TaxRequest):
-
-    taxable_income = max(
-        request.income - request.deductible_expenses,
-        0
-    )
-
-    # Temporary simplified estimate for frontend development.
-    estimated_tax = taxable_income * 0.20
-
-    savings = request.deductible_expenses * 0.20
-
-    return {
-        "income": request.income,
-        "deductible_expenses": request.deductible_expenses,
-        "taxable_income": round(taxable_income, 2),
-        "estimated_tax": round(estimated_tax, 2),
-        "estimated_savings": round(savings, 2),
-        "disclaimer": (
-            "Demo estimate only. This is not professional tax advice."
-        )
-    }
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
 
 
 @router.get("/forecast")
 def get_forecast():
-    return {
-        "current_balance": 12450,
-        "projected_30_day_balance": 13780,
-        "projected_income": 6200,
-        "projected_expenses": 4870,
-        "cash_flow_status": "POSITIVE"
-    }
+    try:
+        return finance_get_forecast()
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/deductions")
+def get_deductions():
+    try:
+        return finance_get_deductions()
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+
+@router.get("/expense-breakdown")
+def get_expense_breakdown():
+    try:
+        return finance_get_expense_breakdown()
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=500,
+            detail=str(exc),
+        ) from exc
+
+
+@router.post("/tax-estimate")
+def calculate_tax(
+    request: TaxRequest,
+):
+    try:
+        return finance_calculate_tax(
+            request.annual_income
+        )
+
+    except Exception as exc:
+        raise HTTPException(
+            status_code=400,
+            detail=str(exc),
+        ) from exc
